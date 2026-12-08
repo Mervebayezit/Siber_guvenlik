@@ -1,0 +1,131 @@
+Merve Bayezit
+
+Deney 1 — Wireshark ile paket yakalama 
+Wireshark programını kullanarak kendi bilgisayarımın ağ trafiğini kaydettim. Kaydı trafik.pcapng adıyla kaydettim ve Python dosyamın bulunduğu klasöre koydum.
+
+Kullanılan dosya: trafik.pcapng
+
+Kullanılan program: Wireshark
+
+Toplam paket sayısı: 1518
+
+Gözlemlenen protokoller: UDP, SSDP, ARP
+
+Deney 2 — PCAP analizi 
+
+Python tabanlı Mini SIEM programını TShark yardımıyla çalıştırdım.
+
+Kullandığım komut:
+
+powershell
+python mini_siem.py --pcap "trafik.pcapng"
+Programın sonucu:
+
+Bilgi Sonuç
+
+Toplam paket ---> 1518
+
+Toplam alarm  ---->1
+
+Bilinen ARP IP ----->4
+
+Oluşan alarm:  -----> text
+PLAINTEXT_HTTP
+SRC=172.16.107.20
+Method=M-SEARCH
+Bu alarm, M-SEARCH isteğinin açık HTTP olarak algılanmasından kaynaklandı. Ancak bu trafik normal UPnP cihaz keşfi de olabilir.
+
+Deney 3 — Canlı analiz 
+
+Bu deneyde canlı analiz yerine kayıtlı PCAP dosyası üzerinden analiz yaptım.
+
+Bunun nedeni canlı yakalama yapmak yerine önceden kaydedilmiş ağ trafiğini kullanmamdır.
+
+Canlı analizde paketler anlık incelenirken PCAP analizinde daha önce kaydedilmiş paketler incelenir.
+
+Deney 4 — Alarmların Wireshark ile doğrulanması
+
+Wireshark üzerinden paketleri filtreleyerek inceledim.
+
+Kullandığım filtreler:
+
+Protokol -----> Wireshark filtresi
+
+IP -----> ip
+
+ARP ------>arp
+
+HTTP -----> http
+
+SSDP ile ilişkili UDP ----->udp.port == 1900
+
+Mini SIEM tarafından oluşturulan alarmı incelemek için kaynak IP adresini kullandım.
+
+text
+ip.addr == 172.16.107.20
+İnceleme sonucunda 1451 numaralı paketi buldum.
+
+Paket bilgileri:
+Kaynak IP: 172.16.107.20
+Hedef IP: 239.255.255.250
+Protokol: UDP
+Hedef port: 1900
+Paket uzunluğu: 212 byte
+Paket türü: SSDP
+
+Bu trafik UPnP cihaz keşfi için kullanılan normal bir ağ trafiği olabilir. Bu nedenle kesin saldırı olarak değerlendirmedim.
+
+Deney 5 — Sliding Time Window ve eşik değerleri 
+
+Aynı PCAP dosyasını üç farklı eşik değeriyle analiz ettim. Zaman penceresi 10 saniye olarak bırakıldı.
+
+Deney          Paket sayısı          Alarm sayısı        Yorum
+
+Varsayılan       1518                      1        Normal eşiklerde bir alarm oluştu.
+
+Düşük eşik (3)     1518                    2        HTTP alarmı da oluştu.
+
+Yüksek eşik (100)    1518                  1        Yalnızca eşikten bağımsız alarm oluştu.
+
+False Positive ve False Negative değerlendirmesi:
+
+Eşik değerlerini düşürdüğümde sistem daha hassas çalıştı ve alarm sayısı arttı. Bu durum normal trafiğin de saldırı olarak algılanmasına ve False Positive ihtimalinin artmasına neden olabilir.
+
+Eşik değerlerini yükselttiğimde alarm sayısı azaldı. Bu durumda gerçek saldırıların tespit edilememesi ve False Negative ihtimalinin artması mümkündür.
+
+Gerçek saldırı etiketleri olmadığı için kesin FP ve FN oranlarını hesaplayamadım.
+
+Saklanan log dosyaları:
+
+varsayilan.log
+
+dusuk_esik.log
+
+yuksek_esik.log
+
+Deney 6 — SOC analisti vaka raporu 
+Analiz sırasında oluşan PLAINTEXT_HTTP alarmını ve Wireshark üzerinden incelediğim SSDP paketini vaka gözlemi olarak seçtim.
+
+Alan                  Bulglarım
+
+Olay zamanı           08.12.2026 13:01:25 civarı
+
+Kaynak/hedef IP       172.16.107.20 → 239.255.255.250
+
+Protokol ve OSI katmanı    UDP, SSDP / L3, L4 ve uygulama katmanı
+
+Alarm türü             PLAINTEXT_HTTP
+
+Wireshark paket numarası        1451
+
+Gözlenen delil           212 byte uzunluğunda, UDP 1900 portuna gönderilen SSDP paketi
+
+Alternatif normal açıklama       UPnP cihazlarının birbirini keşfetmesi
+
+Risk değerlendirmesi         Ağ cihazlarının keşfedilmesine neden olabilir ancak kesin saldırı göstergesi değildir.
+
+Önerilen müdahale              Trafik takip edilmeli ve UPnP kullanımının ağ politikasına uygunluğu kontrol edilmelidir.
+
+Olay incelemesinde SSDP paketinin normal cihaz keşif trafiği olabileceğini gördüm. Bu nedenle alarmı kesin saldırı olarak değerlendirmedim.
+
+Not: Wireshark'ta incelediğim 1451 numaralı paketin UDP/SSDP olduğu görüldü. Mini SIEM alarmı ise M-SEARCH metodunu HTTP olarak sınıflandırmıştı. Bu nedenle alarm ile paketin birebir aynı paket olduğunu doğrulayamadım.
